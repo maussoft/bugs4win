@@ -29,6 +29,25 @@ orange dot and the menu shows how many replies are new.
   contacts GitHub only when you sign in, submit a report or choose Check for
   updates. Signing out stops the checks and forgets what was found.
 
+## Why reports are text only
+
+No logs or screenshots, for your safety: only what you see in the preview is
+sent. bugs4win does not attach screenshots, files or logs, and that is on
+purpose.
+Issues are public, and a picture shows far more than the problem: the other
+windows on the screen, file and folder names, e-mail subjects, names of
+people and customers, the clock and the taskbar. It is easy to miss such a
+detail when you look at a screenshot for a second before sending it, and
+once it is posted it can be copied and indexed before it is taken down. A
+log or an attached file has the same problem, out of sight.
+
+Text is different: you wrote every word of it and you can read all of it in
+the preview. The only text you did not write, the crash details, has your
+home folder, user name and computer name taken out before you see it. So
+describe the problem in words: what you did, what you expected and what
+happened instead. If a maker needs more, they can ask in the issue, and you
+can decide there what to share.
+
 ## Features
 
 - Report a problem, suggest a feature, or ask a question for any of the 4win

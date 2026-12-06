@@ -112,7 +112,7 @@ func (a *App) showReport(req request) {
 	if req.crash != nil {
 		title = "Report the crash of " + req.crash.App
 	}
-	wnd := newModal(a.owner(), ui.OptsModal().Title(title).Size(ui.Dpi(600, 612)), 0)
+	wnd := newModal(a.owner(), ui.OptsModal().Title(title).Size(ui.Dpi(600, 636)), 0)
 	const x, w = 14, 572
 
 	label(wnd, "Program", x, 17, 90, 20, 0)
@@ -155,11 +155,12 @@ func (a *App) showReport(req request) {
 	label(wnd, crashValue, 236, 326, 350, 20, co.SS_ENDELLIPSIS)
 
 	prevHead := label(wnd, "Preview: exactly this is posted, publicly, on GitHub", x, 360, w, 20, 0)
-	preview := ui.NewEdit(wnd, ui.OptsEdit().Position(ui.Dpi(x, 384)).Width(ui.DpiX(w)).Height(ui.DpiY(176)).
+	label(wnd, "No logs or screenshots, for your safety: only what you see below is sent.", x, 382, w, 20, 0)
+	preview := ui.NewEdit(wnd, ui.OptsEdit().Position(ui.Dpi(x, 408)).Width(ui.DpiX(w)).Height(ui.DpiY(176)).
 		CtrlStyle(co.ES_MULTILINE|co.ES_READONLY|co.ES_AUTOVSCROLL).
 		WndStyle(co.WS_CHILD|co.WS_VISIBLE|co.WS_TABSTOP|co.WS_VSCROLL|co.WS_BORDER))
-	account := label(wnd, "", x, 578, 370, 20, co.SS_ENDELLIPSIS)
-	submit := okCancel(wnd, "&Submit", 394, 572)
+	account := label(wnd, "", x, 602, 370, 20, co.SS_ENDELLIPSIS)
+	submit := okCancel(wnd, "&Submit", 394, 596)
 
 	current := func() apps.App {
 		i := appBox.SelectedIndex()
