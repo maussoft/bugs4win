@@ -41,7 +41,7 @@ func TestDeviceFlow(t *testing.T) {
 				w.Write([]byte(`{"error":"authorization_pending"}`))
 				return
 			}
-			w.Write([]byte(`{"access_token":"tok"}`))
+			w.Write([]byte(`{"access_token":"tok","refresh_token":"ref","expires_in":28800,"refresh_token_expires_in":15897600}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -55,8 +55,14 @@ func TestDeviceFlow(t *testing.T) {
 	}
 	d.Interval = 0 // poll at once in the test
 	tok, err := Wait(context.Background(), d)
-	if err != nil || tok != "tok" {
-		t.Fatalf("Wait = %q, %v", tok, err)
+	if err != nil || tok.Access != "tok" || tok.Refresh != "ref" {
+		t.Fatalf("Wait = %+v, %v", tok, err)
+	}
+	if left := time.Until(tok.Expiry); left < 7*time.Hour || left > 8*time.Hour {
+		t.Errorf("expiry in %v", left)
+	}
+	if tok.RefreshExpiry.Before(time.Now().Add(150 * 24 * time.Hour)) {
+		t.Errorf("refresh expiry %v", tok.RefreshExpiry)
 	}
 }
 
@@ -150,5 +156,27 @@ func TestMyIssuesAndComments(t *testing.T) {
 	cs, err := Comments(context.Background(), "tok", "maussoft", "note4win", 3, since)
 	if err != nil || len(cs) != 1 || cs[0].Login != "b" || cs[0].URL != "c2" {
 		t.Fatalf("Comments = %+v, %v", cs, err)
+	}
+}
+
+func TestRefresh(t *testing.T) {
+	fake(t, func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		if r.Form.Get("grant_type") != "refresh_token" || r.Form.Has("client_secret") {
+			t.Errorf("form = %v", r.Form)
+		}
+		switch r.Form.Get("refresh_token") {
+		case "good":
+			w.Write([]byte(`{"access_token":"new","refresh_token":"good2","expires_in":28800}`))
+		default:
+			w.Write([]byte(`{"error":"bad_refresh_token"}`))
+		}
+	})
+	tok, err := Refresh(context.Background(), "good")
+	if err != nil || tok.Access != "new" || tok.Refresh != "good2" || tok.Expiry.IsZero() {
+		t.Fatalf("Refresh = %+v, %v", tok, err)
+	}
+	if _, err := Refresh(context.Background(), "used"); !errors.Is(err, ErrUnauthorized) {
+		t.Errorf("used refresh token: %v", err)
 	}
 }

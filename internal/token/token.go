@@ -1,6 +1,7 @@
 // Package token keeps the GitHub sign-in in %APPDATA%\bugs4win\signin.dat,
 // encrypted with DPAPI for the Windows user, so that only that user on that
-// computer can read it. Signing out deletes the file.
+// computer can read it. Signing out deletes the file. Session refreshes the
+// token before it expires.
 package token
 
 import (
@@ -8,12 +9,18 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // SignIn is a stored sign-in.
 type SignIn struct {
 	Token string `json:"token"`
 	Login string `json:"login"`
+	// For tokens that expire: the refresh token and the times. Zero times
+	// mean never.
+	Refresh       string    `json:"refresh,omitempty"`
+	Expiry        time.Time `json:"expiry,omitzero"`
+	RefreshExpiry time.Time `json:"refreshExpiry,omitzero"`
 }
 
 const fileName = "signin.dat"

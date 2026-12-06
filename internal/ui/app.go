@@ -88,7 +88,7 @@ type App struct {
 	cfg      *config.Settings
 	cfgDir   string
 	crashDir string
-	signin   token.SignIn // Token is "" when signed out
+	session  *token.Session
 
 	crashes []report.Crash
 	seen    map[string]bool // crash files that were announced
@@ -147,7 +147,7 @@ func Run(version string, opts Options) int {
 	}
 	initTheme()
 	a.crashDir, _ = report.Dir()
-	a.signin, _ = token.Load(a.cfgDir)
+	a.session = token.NewSession(a.cfgDir)
 	a.replies = replies.Load(a.cfgDir)
 
 	a.wnd = ui.NewMain(ui.OptsMain().
@@ -224,7 +224,7 @@ func (a *App) events(first bool, opts Options) {
 		a.refresh()
 		h.SetTimer(timerScan, scanEvery)
 		h.SetTimer(timerReplies, repliesEvery)
-		if a.signin.Token != "" {
+		if a.session.SignedIn() {
 			h.SetTimer(timerSoon, repliesSoon)
 		}
 		if first {
@@ -485,8 +485,8 @@ func (a *App) showMenu() {
 	a.replyMenu(menu, threads)
 	appendMenu(menu, mfSeparator, 0, "")
 
-	if a.signin.Token != "" {
-		appendMenu(menu, mfString|mfGrayed, 0, menuText("Signed in to GitHub as "+a.signin.Login))
+	if a.session.SignedIn() {
+		appendMenu(menu, mfString|mfGrayed, 0, menuText("Signed in to GitHub as "+a.session.Login()))
 		appendMenu(menu, mfString, uintptr(cmdSignOut), "Sign &out")
 	} else {
 		appendMenu(menu, mfString, uintptr(cmdSignIn), "&Sign in with GitHub...")
@@ -579,11 +579,10 @@ func (a *App) signOut() {
 	if a.msgBox(text, co.MB_OKCANCEL|co.MB_ICONQUESTION) != co.ID_OK {
 		return
 	}
-	if err := token.Delete(a.cfgDir); err != nil {
+	if err := a.session.SignOut(); err != nil {
 		a.msgBox("Could not delete the sign-in.\n\n"+err.Error(), co.MB_ICONEXCLAMATION)
 		return
 	}
-	a.signin = token.SignIn{}
 	a.replies.Forget()
 	a.refresh()
 }

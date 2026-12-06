@@ -200,8 +200,8 @@ func (a *App) showReport(req request) {
 		setWindowText(hintLabel.Hwnd(), hint(issue.Kinds[max(0, kindBox.SelectedIndex())]))
 		setWindowText(preview.Hwnd(), crlf(build().Preview()))
 		who := "When you submit, you sign in with GitHub first."
-		if a.signin.Token != "" {
-			who = "Posted as " + a.signin.Login + " on GitHub."
+		if a.session.SignedIn() {
+			who = "Posted as " + a.session.Login() + " on GitHub."
 		}
 		setWindowText(account.Hwnd(), who)
 	}
@@ -298,20 +298,23 @@ func (a *App) showReport(req request) {
 // whether that worked; it has told the user why not.
 func (a *App) post2GitHub(d issue.Draft) (github.Created, bool) {
 	for attempt := 0; attempt < 2; attempt++ {
-		if a.signin.Token == "" && !a.signIn() {
+		if !a.session.SignedIn() && !a.signIn() {
 			return github.Created{}, false
 		}
 		restore := waitCursor()
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		created, err := github.CreateIssue(ctx, a.signin.Token, d.Owner, d.Repo, d.Build())
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		var created github.Created
+		err := a.session.Do(ctx, func(tok string) (err error) {
+			created, err = github.CreateIssue(ctx, tok, d.Owner, d.Repo, d.Build())
+			return err
+		})
 		cancel()
 		restore()
 		switch {
 		case err == nil:
 			return created, true
-		case errors.Is(err, github.ErrUnauthorized):
-			token.Delete(a.cfgDir)
-			a.signin = token.SignIn{}
+		case errors.Is(err, github.ErrUnauthorized), errors.Is(err, token.ErrSignedOut):
+			// The session has forgotten the sign-in.
 			if attempt == 0 && a.msgBox("The sign-in with GitHub is no longer valid. Sign in again to send the report?",
 				co.MB_OKCANCEL|co.MB_ICONINFORMATION) != co.ID_OK {
 				return github.Created{}, false

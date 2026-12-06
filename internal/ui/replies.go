@@ -20,39 +20,36 @@ import (
 	"github.com/maussoft/bugs4win/internal/apps"
 	"github.com/maussoft/bugs4win/internal/github"
 	"github.com/maussoft/bugs4win/internal/replies"
-	"github.com/maussoft/bugs4win/internal/token"
 	"github.com/rodrigocfd/windigo/win"
 )
 
 // checkReplies asks GitHub for new replies, in the background.
 func (a *App) checkReplies() {
-	if a.signin.Token == "" || a.polling {
+	if !a.session.SignedIn() || a.polling {
 		return
 	}
 	a.polling = true
-	signin := a.signin
+	login := a.session.Login()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		src := replies.GitHub{Token: signin.Token, Login: signin.Login, Owner: apps.Owner}
-		fresh, err := a.replies.Check(ctx, signin.Login, src, time.Now())
-		a.post(func() { a.repliesChecked(signin, fresh, err) })
+		src := replies.GitHub{Session: a.session, Login: login, Owner: apps.Owner}
+		fresh, err := a.replies.Check(ctx, login, src, time.Now())
+		a.post(func() { a.repliesChecked(login, fresh, err) })
 	}()
 }
 
-func (a *App) repliesChecked(signin token.SignIn, fresh []replies.Thread, err error) {
+func (a *App) repliesChecked(login string, fresh []replies.Thread, err error) {
 	a.polling = false
 	switch {
-	case a.signin.Token != signin.Token:
-		// Signed out (or in again) meanwhile: what was found is not current.
-		if a.signin.Token == "" {
-			a.replies.Forget()
-		}
 	case errors.Is(err, github.ErrUnauthorized):
-		// The sign-in was revoked on GitHub or expired: forget it, so the
-		// menu offers to sign in again.
-		token.Delete(a.cfgDir)
-		a.signin = token.SignIn{}
+		// The sign-in was revoked on GitHub or could not be refreshed; the
+		// session has forgotten it, so the menu offers to sign in again.
+	case !a.session.SignedIn():
+		// Signed out meanwhile: what was found is not current.
+		a.replies.Forget()
+	case a.session.Login() != login:
+		// Signed in as someone else meanwhile.
 	case len(fresh) == 1:
 		th := fresh[0]
 		a.balloonCrash, a.balloonReply = "", &th
@@ -81,7 +78,7 @@ func (a *App) checkRepliesSoon() {
 
 // threads are the issues with new replies; none when signed out.
 func (a *App) threads() []replies.Thread {
-	if a.signin.Token == "" {
+	if !a.session.SignedIn() {
 		return nil
 	}
 	return a.replies.Unread()
@@ -107,7 +104,7 @@ func withCount(text string, n int) string {
 // replyMenu adds "My reports on GitHub" to the menu: a submenu with the
 // issues that have new replies when signed in, else a link.
 func (a *App) replyMenu(menu win.HMENU, threads []replies.Thread) {
-	if a.signin.Token == "" {
+	if !a.session.SignedIn() {
 		appendMenu(menu, mfString, uintptr(cmdMyReports), "&My reports on GitHub")
 		return
 	}

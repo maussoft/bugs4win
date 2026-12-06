@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/maussoft/bugs4win/internal/github"
-	"github.com/maussoft/bugs4win/internal/token"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
@@ -56,14 +55,15 @@ func (a *App) signIn() bool {
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	closed := false
-	var result token.SignIn
+	var result github.Token
+	var resultLogin string
 	var failure error
 	go func() {
 		tok, err := github.Wait(ctx, dev)
 		login := ""
 		if err == nil {
 			uctx, ucancel := context.WithTimeout(ctx, 30*time.Second)
-			login, err = github.User(uctx, tok)
+			login, err = github.User(uctx, tok.Access)
 			ucancel()
 		}
 		a.post(func() {
@@ -71,7 +71,7 @@ func (a *App) signIn() bool {
 				return
 			}
 			if err == nil {
-				result = token.SignIn{Token: tok, Login: login}
+				result, resultLogin = tok, login
 			} else {
 				failure = err
 			}
@@ -98,11 +98,11 @@ func (a *App) signIn() bool {
 	deleteObject(bold)
 
 	switch {
-	case result.Token != "":
-		a.signin = result
+	case result.Access != "":
+		err := a.session.Set(result, resultLogin)
 		a.checkRepliesSoon()
 		a.refresh()
-		if err := token.Save(a.cfgDir, result); err != nil {
+		if err != nil {
 			a.msgBox("Signed in, but the sign-in could not be saved: you will be asked again next time.\n\n"+err.Error(), co.MB_ICONEXCLAMATION)
 		}
 		return true

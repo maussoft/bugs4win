@@ -232,13 +232,29 @@ func maxTime(a, b time.Time) time.Time {
 	return b
 }
 
-// GitHub is the Source for a signed-in user.
-type GitHub struct{ Token, Login, Owner string }
-
-func (g GitHub) MyIssues(ctx context.Context) ([]github.Issue, error) {
-	return github.MyIssues(ctx, g.Token, g.Login, g.Owner)
+// Doer runs a request with a valid token: token.Session.
+type Doer interface {
+	Do(ctx context.Context, fn func(token string) error) error
 }
 
-func (g GitHub) Comments(ctx context.Context, repo string, number int, since time.Time) ([]github.Comment, error) {
-	return github.Comments(ctx, g.Token, g.Owner, repo, number, since)
+// GitHub is the Source for a signed-in user.
+type GitHub struct {
+	Session      Doer
+	Login, Owner string
+}
+
+func (g GitHub) MyIssues(ctx context.Context) (issues []github.Issue, err error) {
+	err = g.Session.Do(ctx, func(tok string) error {
+		issues, err = github.MyIssues(ctx, tok, g.Login, g.Owner)
+		return err
+	})
+	return issues, err
+}
+
+func (g GitHub) Comments(ctx context.Context, repo string, number int, since time.Time) (cs []github.Comment, err error) {
+	err = g.Session.Do(ctx, func(tok string) error {
+		cs, err = github.Comments(ctx, tok, g.Owner, repo, number, since)
+		return err
+	})
+	return cs, err
 }

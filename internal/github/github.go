@@ -90,9 +90,41 @@ var ErrDenied = errors.New("the sign-in was cancelled on GitHub")
 // ErrExpired means the code was not entered in time.
 var ErrExpired = errors.New("the code expired, start again")
 
+// Token is a user access token. A GitHub App with expiring tokens (the
+// default) gives one that lasts 8 hours and a refresh token that lasts 6
+// months; without expiry the times are zero and there is no refresh token.
+type Token struct {
+	Access        string
+	Refresh       string
+	Expiry        time.Time // of Access; zero is never
+	RefreshExpiry time.Time // of Refresh; zero is never
+}
+
+// tokenReply is the answer of login/oauth/access_token.
+type tokenReply struct {
+	AccessToken      string `json:"access_token"`
+	RefreshToken     string `json:"refresh_token"`
+	ExpiresIn        int64  `json:"expires_in"`
+	RefreshExpiresIn int64  `json:"refresh_token_expires_in"`
+	Error            string `json:"error"`
+	Description      string `json:"error_description"`
+	Interval         int    `json:"interval"`
+}
+
+func (r tokenReply) token(now time.Time) Token {
+	t := Token{Access: r.AccessToken, Refresh: r.RefreshToken}
+	if r.ExpiresIn > 0 {
+		t.Expiry = now.Add(time.Duration(r.ExpiresIn) * time.Second)
+	}
+	if r.RefreshExpiresIn > 0 {
+		t.RefreshExpiry = now.Add(time.Duration(r.RefreshExpiresIn) * time.Second)
+	}
+	return t
+}
+
 // Wait polls GitHub until the user approved the sign-in, and returns the
 // token. It ends with ctx.
-func Wait(ctx context.Context, d Device) (string, error) {
+func Wait(ctx context.Context, d Device) (Token, error) {
 	interval := time.Duration(d.Interval) * time.Second
 	deadline := time.Now().Add(time.Duration(d.ExpiresIn) * time.Second)
 	form := url.Values{
@@ -103,30 +135,25 @@ func Wait(ctx context.Context, d Device) (string, error) {
 	for {
 		select {
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return Token{}, ctx.Err()
 		case <-time.After(interval):
 		}
 		if time.Now().After(deadline) {
-			return "", ErrExpired
+			return Token{}, ErrExpired
 		}
-		var r struct {
-			AccessToken string `json:"access_token"`
-			Error       string `json:"error"`
-			Description string `json:"error_description"`
-			Interval    int    `json:"interval"`
-		}
+		var r tokenReply
 		if err := postForm(ctx, LoginURL+"/login/oauth/access_token", form, &r); err != nil {
 			if ctx.Err() != nil {
-				return "", ctx.Err()
+				return Token{}, ctx.Err()
 			}
 			continue // a network hiccup: try again at the next interval
 		}
 		switch r.Error {
 		case "":
 			if r.AccessToken == "" {
-				return "", errors.New("github: no token in the answer")
+				return Token{}, errors.New("github: no token in the answer")
 			}
-			return r.AccessToken, nil
+			return r.token(time.Now()), nil
 		case "authorization_pending":
 		case "slow_down":
 			if r.Interval > 0 {
@@ -135,16 +162,46 @@ func Wait(ctx context.Context, d Device) (string, error) {
 				interval += 5 * time.Second
 			}
 		case "expired_token":
-			return "", ErrExpired
+			return Token{}, ErrExpired
 		case "access_denied":
-			return "", ErrDenied
+			return Token{}, ErrDenied
 		default:
-			if r.Description != "" {
-				return "", fmt.Errorf("github: %s", r.Description)
-			}
-			return "", fmt.Errorf("github: %s", r.Error)
+			return Token{}, r.err()
 		}
 	}
+}
+
+func (r tokenReply) err() error {
+	if r.Description != "" {
+		return fmt.Errorf("github: %s", r.Description)
+	}
+	return fmt.Errorf("github: %s", r.Error)
+}
+
+// Refresh trades a refresh token for a new token. A token from the device
+// flow needs no client secret for this. The refresh token is used up: the
+// old token and refresh token stop working, so keep the new ones. It
+// returns ErrUnauthorized when the refresh token is no longer valid, which
+// means signing in again.
+func Refresh(ctx context.Context, refresh string) (Token, error) {
+	form := url.Values{
+		"client_id":     {ClientID},
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {refresh},
+	}
+	var r tokenReply
+	if err := postForm(ctx, LoginURL+"/login/oauth/access_token", form, &r); err != nil {
+		return Token{}, err
+	}
+	switch {
+	case r.Error == "bad_refresh_token" || r.Error == "unauthorized" || r.Error == "incorrect_client_credentials":
+		return Token{}, ErrUnauthorized
+	case r.Error != "":
+		return Token{}, r.err()
+	case r.AccessToken == "":
+		return Token{}, errors.New("github: no token in the answer")
+	}
+	return r.token(time.Now()), nil
 }
 
 func postForm(ctx context.Context, u string, form url.Values, out any) error {
