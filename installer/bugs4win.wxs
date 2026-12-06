@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSI definition, built with wixl (msitools) by release.sh:
+  wixl -a x64 -D Version=x.y.z -D FileVersion=x.y.z.b -D ExePath=... -D IconPath=... -o out.msi bugs4win.wxs
+  It installs per user, without admin rights, into %LOCALAPPDATA%\Programs\bugs4win.
+  The UpgradeCode must never change, so new versions replace old ones.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="bugs4win" Language="1033" Version="$(var.Version)"
+           Manufacturer="Maussoft B.V." UpgradeCode="FB1AF494-6BB4-496F-89F2-F8A734F15927">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
+             Description="bugs4win $(var.Version)" Comments="Report problems and ideas for the 4win programs"/>
+    <Media Id="1" Cabinet="bugs4win.cab" EmbedCab="yes"/>
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of bugs4win is already installed."/>
+
+    <Icon Id="bugs4win.ico" SourceFile="$(var.IconPath)"/>
+    <Property Id="ARPPRODUCTICON" Value="bugs4win.ico"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/maussoft/bugs4win"/>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsFolder" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="bugs4win">
+            <!-- Per-user components need a registry key path, not the file. -->
+            <Component Id="MainExecutable" Guid="*" Win64="yes">
+              <!-- The version must be set: an unversioned file never replaces
+                   the versioned exe of the old install during an upgrade, and
+                   removing the old version then deletes it. -->
+              <File Id="bugs4win.exe" Name="bugs4win.exe" Source="$(var.ExePath)"
+                    DefaultVersion="$(var.FileVersion)"/>
+              <RemoveFolder Id="RemoveInstallDir" On="uninstall"/>
+              <RegistryValue Root="HKCU" Key="Software\bugs4win" Name="exe"
+                             Type="integer" Value="1" KeyPath="yes"/>
+            </Component>
+            <!-- "bugs4win" works in the Run box and the address bar, and the
+                 programs of the series find bugs4win here (package report). -->
+            <Component Id="AppPath" Guid="*" Win64="yes">
+              <RegistryValue Root="HKCU" Key="Software\bugs4win" Name="apppath"
+                             Type="integer" Value="1" KeyPath="yes"/>
+              <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\bugs4win.exe"
+                             Type="string" Value="[INSTALLDIR]bugs4win.exe"/>
+            </Component>
+            <!-- Windows starts bugs4win when the user signs in. The command
+                 is written here and not by the program, so that uninstalling
+                 removes it. With the autostart flag the program does not stay
+                 when "Start with Windows" is switched off in its menu. -->
+            <Component Id="Autostart" Guid="*" Win64="yes">
+              <RegistryValue Root="HKCU" Key="Software\bugs4win" Name="autostart"
+                             Type="integer" Value="1" KeyPath="yes"/>
+              <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                             Name="bugs4win" Type="string"
+                             Value="&quot;[INSTALLDIR]bugs4win.exe&quot; --autostart"/>
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="StartMenuShortcut" Guid="*">
+          <Shortcut Id="bugs4winShortcut" Name="bugs4win" Description="Report problems and ideas for the 4win programs"
+                    Target="[INSTALLDIR]bugs4win.exe" WorkingDirectory="INSTALLDIR"/>
+          <RegistryValue Root="HKCU" Key="Software\bugs4win" Name="shortcut"
+                         Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+
+    <Feature Id="Main" Level="1">
+      <ComponentRef Id="MainExecutable"/>
+      <ComponentRef Id="AppPath"/>
+      <ComponentRef Id="Autostart"/>
+      <ComponentRef Id="StartMenuShortcut"/>
+    </Feature>
+  </Product>
+</Wix>

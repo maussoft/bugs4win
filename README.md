@@ -1,0 +1,118 @@
+# bugs4win
+
+A small program in the notification area of Windows that sends problems,
+ideas and questions about the 4win programs to their makers. Reports become
+issues in the GitHub repository of the program, posted under your own GitHub
+name. Written in Go with [Windigo](https://github.com/rodrigocfd/windigo).
+
+bugs4win also keeps an eye on the programs. When one of them crashes, the
+bug in the notification area turns red and a notification offers to report
+the crash. When someone replies to one of your reports, the bug gets an
+orange dot and the menu shows how many replies are new.
+
+## Nothing is sent without your approval
+
+- A report contains what you type. Details such as the version of the
+  program, the Windows version and the crash details are each a check box.
+  They start unticked, and only what you tick goes into the report.
+- The report dialog shows a preview of exactly what will be posted. Nothing
+  else is sent.
+- Nothing leaves your computer until you press Submit. A crash stays on your
+  computer until you report it or discard it.
+- Crash details are cleaned up before you see them: your home folder, user
+  name and computer name are replaced with `%USERPROFILE%`, `<user>` and
+  `<computer>`.
+- Looking for installed and running programs only reads the registry and the
+  process list.
+- While you are signed in, bugs4win asks GitHub every hour for new
+  replies on your issues. These requests only read. Apart from that, it
+  contacts GitHub only when you sign in, submit a report or choose Check for
+  updates. Signing out stops the checks and forgets what was found.
+
+## Features
+
+- Report a problem, suggest a feature, or ask a question for any of the 4win
+  programs, from the tray menu.
+- "4win programs" in the menu lists the programs that are installed or
+  running, with their versions. Each one can be reported on, or its issues
+  page opened.
+- Crashes of the programs are reported with their stack traces, once you
+  allow it.
+- Sign in with GitHub through the device flow: bugs4win shows a code, and you
+  approve it on github.com. The sign-in is kept encrypted for your Windows
+  account (DPAPI), and Sign out forgets it.
+- A report that you close without sending comes back the next time you open
+  the dialog, until bugs4win quits.
+- New replies on your issues: comments by others since you last looked, on
+  any issue you opened in the series (also the ones you opened on the
+  website). The tray icon gets an orange dot, the tooltip tells how many,
+  and the menu shows "My reports on GitHub (3)" with the count after each
+  issue. A notification tells when replies come in. Choosing an issue
+  opens its newest reply in the browser and marks it as read. "Mark all as
+  read" clears the count. Only replies that arrive after you first sign in
+  count, so old comments are not new.
+- Follows the light and dark app mode of Windows, starts with Windows if you
+  want, and updates itself from the menu.
+
+## For the programs of the series
+
+The package `report` connects a program to bugs4win. It uses only the
+standard library and `golang.org/x/sys`.
+
+Save a crash in the recover handler of `main`:
+
+```go
+defer func() {
+	if r := recover(); r != nil {
+		stack := debug.Stack()
+		report.SaveCrash("note4win", version, r, stack)
+		wui.MsgError(nil, "note4win", "note4win crashed", fmt.Sprintf("%v\n\n%s", r, stack))
+		os.Exit(2)
+	}
+}()
+```
+
+The crash is written to `%LOCALAPPDATA%\bugs4win\crashes`. If bugs4win is
+installed it is started with `--crashes`, so it shows the crash at once.
+
+Open the report dialog from a "Report a problem" item in the Help menu:
+
+```go
+if err := report.Open("note4win", version); err != nil {
+	// bugs4win is not installed: open the issues page instead
+}
+```
+
+The command line does the same thing:
+
+```
+bugs4win [--autostart]
+bugs4win --report <program> [--version <version>]
+bugs4win --crashes
+```
+
+If bugs4win is already running, a second start passes its arguments on to
+the running copy. A start without arguments opens the report dialog.
+
+## The GitHub App
+
+bugs4win signs in as the GitHub App "bugs4win" of maussoft. To set it up:
+
+1. Create a GitHub App under the maussoft organization. It needs no webhook
+   and no callback URL. Switch on "Enable Device Flow".
+2. Give it a single permission: Repository permissions > Issues: Read and
+   write.
+3. Install it on the repositories of the series.
+4. Put its client ID in `ClientID` in `internal/github/github.go`. A client
+   ID is not a secret. `release.sh` refuses to release without one.
+
+A token of this app can only create and read issues, and only in the
+repositories it is installed on. An OAuth App would also work, with `Scope`
+set to `public_repo`, but its token could change every public repository of
+the user.
+
+## Building
+
+`./run.sh` builds the exe and runs it under Wine. Set `BUGS4WIN_CLIENT_ID`
+to try signing in. `./release.sh` builds, signs and publishes a release, in
+the same way as the other programs of the series.
