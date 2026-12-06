@@ -114,5 +114,5 @@ the user.
 ## Building
 
 `./run.sh` builds the exe and runs it under Wine. Set `BUGS4WIN_CLIENT_ID`
-to try signing in. `./release.sh` builds, signs and publishes a release, in
+to try another GitHub App. `./release.sh` builds, signs and publishes a release, in
 the same way as the other programs of the series.

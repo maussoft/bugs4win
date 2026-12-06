@@ -17,7 +17,8 @@
 #
 #   ./run.sh --report note4win --version 0.1.12
 #
-# Set BUGS4WIN_CLIENT_ID to the client ID of a GitHub App to try signing in.
+# Set BUGS4WIN_CLIENT_ID to try another GitHub App than the one in
+# internal/github/github.go.
 set -e
 cd "$(dirname "$0")"
 
@@ -36,7 +37,11 @@ fi
 
 # Build the exe with icons, manifest and version info.
 "$winres" make --arch amd64 --out cmd/bugs4win/rsrc
-GOOS=windows GOARCH=amd64 go build -ldflags="-H windowsgui -X github.com/maussoft/bugs4win/internal/github.ClientID=${BUGS4WIN_CLIENT_ID:-}" -o bugs4win.exe ./cmd/bugs4win
+ldflags="-H windowsgui"
+if [ -n "$BUGS4WIN_CLIENT_ID" ]; then
+	ldflags="$ldflags -X github.com/maussoft/bugs4win/internal/github.ClientID=$BUGS4WIN_CLIENT_ID"
+fi
+GOOS=windows GOARCH=amd64 go build -ldflags="$ldflags" -o bugs4win.exe ./cmd/bugs4win
 
 # Run it.
 exec wine bugs4win.exe "$@"

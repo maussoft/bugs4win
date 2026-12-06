@@ -27,7 +27,7 @@ import (
 
 var (
 	// ClientID is the client ID of the GitHub App; it is not a secret.
-	ClientID = ""
+	ClientID = "Iv23liSzN0bLnJAYZtK6"
 	// Scope is empty for a GitHub App, whose permissions are set on the app.
 	Scope = ""
 
