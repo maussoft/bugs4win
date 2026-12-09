@@ -497,8 +497,8 @@ func (a *App) showMenu() {
 		auto |= mfChecked
 	}
 	appendMenu(menu, auto, uintptr(cmdAutostart), "Start with &Windows")
-	appendMenu(menu, mfString, uintptr(cmdUpdate), "&Check for updates...")
-	appendMenu(menu, mfString, uintptr(cmdAbout), "A&bout "+appName)
+	appendMenu(menu, mfString, uintptr(cmdUpdate), "Check for &updates...")
+	appendMenu(menu, mfString, uintptr(cmdAbout), "&About "+appName)
 	appendMenu(menu, mfSeparator, 0, "")
 	appendMenu(menu, mfString, uintptr(cmdQuit), "&Quit")
 
