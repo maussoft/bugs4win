@@ -5,6 +5,7 @@
 //
 //	bugs4win [--autostart]
 //	bugs4win --report <program> [--version <version>]
+//	bugs4win --record <program>
 //	bugs4win --crashes
 //
 // --autostart is how Windows starts it when the user signs in.
@@ -21,8 +22,10 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/maussoft/bugs4win/internal/diag"
 	"github.com/maussoft/bugs4win/internal/github"
 	"github.com/maussoft/bugs4win/internal/ui"
+	"github.com/maussoft/bugs4win/internal/update"
 	"github.com/maussoft/bugs4win/report"
 	"github.com/rodrigocfd/windigo/co"
 	wui "github.com/rodrigocfd/windigo/ui"
@@ -34,7 +37,7 @@ const appName = "bugs4win"
 // version is set at build time by release.sh (-ldflags -X main.version=...).
 var version = "dev"
 
-const usage = "Usage: bugs4win [--autostart]\n            bugs4win --report <program> [--version <version>]\n            bugs4win --crashes"
+const usage = "Usage: bugs4win [--autostart]\n            bugs4win --report <program> [--version <version>]\n            bugs4win --record <program>\n            bugs4win --crashes"
 
 func main() {
 	opts, err := parseArgs(os.Args[1:])
@@ -44,9 +47,11 @@ func main() {
 	}
 
 	runtime.LockOSThread() // the Win32 GUI is single-threaded
+	diag.Start(appName, version, update.Verify)
 
 	defer func() {
 		if r := recover(); r != nil {
+			diag.Crash(r, debug.Stack())
 			stack := debug.Stack()
 			report.SaveCrash(appName, version, r, stack) // reported at the next start
 			wui.MsgError(nil, appName, "bugs4win crashed", fmt.Sprintf("%v\n\n%s", r, stack))
@@ -60,7 +65,7 @@ func main() {
 	win.CoInitializeEx(co.COINIT_APARTMENTTHREADED | co.COINIT_DISABLE_OLE1DDE)
 	defer win.CoUninitialize()
 
-	os.Exit(ui.Run(version, opts))
+	diag.Exit(ui.Run(version, opts))
 }
 
 // parseArgs reads the command line; the error is "" when it is fine.
@@ -86,6 +91,12 @@ func parseArgs(args []string) (ui.Options, string) {
 				return opts, "--report needs the name of a program"
 			}
 			opts.Report = strings.ToLower(v)
+		case "record":
+			v, ok := value()
+			if !ok {
+				return opts, "--record needs the name of a program"
+			}
+			opts.Record = strings.ToLower(v)
 		case "version":
 			v, ok := value()
 			if !ok {

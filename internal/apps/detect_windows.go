@@ -76,6 +76,32 @@ func isFile(path string) bool {
 // runningExes lists the paths of the running programs of the series in the
 // session of the user.
 func runningExes() []string {
+	var out []string
+	for _, p := range running() {
+		if path := processPath(p.pid); path != "" {
+			out = append(out, path)
+		}
+	}
+	return out
+}
+
+// Processes lists the running copies of a program in the session of the user.
+func Processes(name string) []uint32 {
+	var out []uint32
+	for _, p := range running() {
+		if p.name == name {
+			out = append(out, p.pid)
+		}
+	}
+	return out
+}
+
+type process struct {
+	name string // note4win
+	pid  uint32
+}
+
+func running() []process {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
 		return nil
@@ -84,7 +110,7 @@ func runningExes() []string {
 	var session uint32
 	windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &session)
 
-	var out []string
+	var out []process
 	var pe windows.ProcessEntry32
 	pe.Size = uint32(unsafe.Sizeof(pe))
 	for err = windows.Process32First(snap, &pe); err == nil; err = windows.Process32Next(snap, &pe) {
@@ -97,9 +123,7 @@ func runningExes() []string {
 		if windows.ProcessIdToSessionId(pe.ProcessID, &s) != nil || s != session {
 			continue
 		}
-		if path := processPath(pe.ProcessID); path != "" {
-			out = append(out, path)
-		}
+		out = append(out, process{name, pe.ProcessID})
 	}
 	return out
 }

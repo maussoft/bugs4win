@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"syscall"
@@ -307,6 +308,7 @@ func (a *App) post2GitHub(d issue.Draft) (github.Created, bool) {
 		var created github.Created
 		err := a.session.Do(ctx, func(tok string) (err error) {
 			created, err = github.CreateIssue(ctx, tok, d.Owner, d.Repo, d.Build())
+			slog.Info("issue", "repo", d.Repo, "err", err)
 			return err
 		})
 		cancel()

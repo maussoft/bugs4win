@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -62,6 +63,7 @@ const (
 // Menu commands. The lists take a range each.
 const (
 	cmdBug uint16 = 100 + iota
+	cmdRecord
 	cmdFeature
 	cmdFeedback
 	cmdDiscard
@@ -74,11 +76,12 @@ const (
 	cmdAbout
 	cmdQuit
 
-	cmdCrash  uint16 = 1000 // + the index of a crash: report it
-	cmdApp    uint16 = 2000 // + the index of an app: report on it
-	cmdIssues uint16 = 3000 // + the index of an app: open its issues page
-	cmdReply  uint16 = 4000 // + the index of an issue with new replies: open it
-	maxItems         = 500
+	cmdCrash     uint16 = 1000 // + the index of a crash: report it
+	cmdApp       uint16 = 2000 // + the index of an app: report on it
+	cmdIssues    uint16 = 3000 // + the index of an app: open its issues page
+	cmdReply     uint16 = 4000 // + the index of an issue with new replies: open it
+	cmdRecordApp uint16 = 5000 // + the index of an app: record it
+	maxItems            = 500
 )
 
 // App is the program: the tray icon, the crash watch and the dialogs.
@@ -124,6 +127,8 @@ type Options struct {
 	// Report opens the report dialog for a program, with its version.
 	Report  string `json:"report,omitempty"`
 	Version string `json:"version,omitempty"`
+	// Record opens the dialog to record a problem with a program.
+	Record string `json:"record,omitempty"`
 	// Crashes looks for saved crashes at once; report.SaveCrash uses it.
 	Crashes bool `json:"crashes,omitempty"`
 }
@@ -322,6 +327,10 @@ func (a *App) handle(opts Options, again bool) {
 		}
 		opts.Version = clip(strings.Join(strings.Fields(opts.Version), " "), 40)
 		a.openReport(request{app: opts.Report, version: opts.Version, kind: issue.Bug})
+	case opts.Record != "":
+		if apps.IsSeries(opts.Record) && a.blocked == 0 && !a.menuOpen {
+			a.recordProblem(opts.Record)
+		}
 	case again && !opts.Autostart:
 		a.openReport(request{kind: issue.Bug})
 	}
@@ -453,6 +462,7 @@ func (a *App) showMenu() {
 	}
 	defer menu.DestroyMenu() // with the submenus
 	appendMenu(menu, mfString, uintptr(cmdBug), "Report a &problem...")
+	appendMenu(menu, mfString, uintptr(cmdRecord), "&Record a problem...")
 	appendMenu(menu, mfString, uintptr(cmdFeature), "Suggest a &feature...")
 	appendMenu(menu, mfString, uintptr(cmdFeedback), "Ask a &question or send feedback...")
 	appendMenu(menu, mfSeparator, 0, "")
@@ -472,6 +482,7 @@ func (a *App) showMenu() {
 		sub, _ := win.CreatePopupMenu()
 		appendMenu(sub, mfString, uintptr(cmdApp)+uintptr(i), "Report a problem or idea...")
 		appendMenu(sub, mfString, uintptr(cmdIssues)+uintptr(i), "Open its issues on GitHub")
+		appendMenu(sub, mfString, uintptr(cmdRecordApp)+uintptr(i), "Record a problem...")
 		appendMenu(programs, mfPopup, uintptr(sub), menuText(p.Label()))
 	}
 	if len(present) == 0 {
@@ -515,7 +526,10 @@ func (a *App) showMenu() {
 }
 
 func (a *App) command(id uint16, crashes []report.Crash, present []apps.App, threads []replies.Thread) {
+	slog.Debug("menu", "id", id)
 	switch {
+	case id >= cmdRecordApp && int(id-cmdRecordApp) < len(present):
+		a.recordProblem(present[id-cmdRecordApp].Name)
 	case id >= cmdReply && int(id-cmdReply) < len(threads):
 		a.openThread(threads[id-cmdReply])
 	case id == cmdReadAll:
@@ -547,6 +561,8 @@ func (a *App) command(id uint16, crashes []report.Crash, present []apps.App, thr
 			a.msgBox("Could not change the start with Windows.\n\n"+err.Error(), co.MB_ICONEXCLAMATION)
 		}
 		a.saveSettings()
+	case id == cmdRecord:
+		a.recordProblem("")
 	case id == cmdUpdate:
 		a.checkForUpdates()
 	case id == cmdAbout:

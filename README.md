@@ -130,6 +130,38 @@ repositories it is installed on. An OAuth App would also work, with `Scope`
 set to `public_repo`, but its token could change every public repository of
 the user.
 
+## Recording a problem
+
+"Record a problem..." records what a program does while you show what goes
+wrong. It can also be started with `bugs4win --record note4win`. You choose the
+program and say what is wrong, a small window shows that the recording is
+running, and you stop it. "It happened now" marks the moment. For now only
+note4win can be recorded.
+
+Everything in that program is recorded: clicks, keys, the text you type,
+commands, messages, the names of files, errors, and pictures of its windows
+with what is in them. When it hangs or crashes the stack traces are recorded
+too. What you type in a password box is not recorded, also not when the program
+shows the password, and the box is black in the pictures. Other programs are
+not recorded.
+
+Nothing is recorded before you start, and the program writes nothing of it to
+the disk. It sends its events to bugs4win through a pipe that only your own
+account can open, and stops when bugs4win does. Both check that the other is
+signed by Maussoft, except in a development build. A program that runs as
+administrator cannot be recorded.
+
+After the recording you see its steps. You can remove steps, save the recording
+as a zip file or discard it. Nothing is sent. The file can have private things
+in it, so do not attach it to a public issue.
+
+The zip is made for an AI, or a person, to find the cause with little reading.
+`summary.md` has what you said and what stands out, `timeline.md` has a line
+for every step, `steps` has the events, pictures and stack traces of each step,
+and `raw` has everything.
+
+`tools/record` does the same from the command line, for tests.
+
 ## Building
 
 `./run.sh` builds the exe and runs it under Wine. Set `BUGS4WIN_CLIENT_ID`
