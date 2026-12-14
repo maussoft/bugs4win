@@ -3,24 +3,29 @@
 package ui
 
 // Recording a problem: the dialog that starts it, the bar that stays while
-// it runs, and the review before anything is kept. A recording stays on this
-// computer: it is saved where the user says, or forgotten.
+// it runs, and the review before anything is kept. Then the user saves the
+// recording, submits it as an issue on GitHub, or forgets it.
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/maussoft/bugs4win/internal/apps"
 	"github.com/maussoft/bugs4win/internal/incident"
+	"github.com/maussoft/bugs4win/internal/issue"
 	"github.com/maussoft/bugs4win/internal/record"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
 	"github.com/rodrigocfd/windigo/x/cosh"
 	"github.com/rodrigocfd/windigo/x/winsh"
+	"golang.org/x/sys/windows"
 )
 
 // recordProblem goes through all of it.
@@ -81,7 +86,7 @@ func (a *App) askRecording(name string) (app apps.App, complaint string, ok bool
 	label(wnd, "What you click and type, the names of files, and pictures of its windows with what is in them. "+
 		"What you type in password boxes is not recorded, and neither are other programs.", x, 188, w, 52, 0)
 	label(wnd, "The recording stops when you stop it. Then you can look through it and remove steps, "+
-		"before you save it or throw it away. Nothing is sent.", x, 248, w, 52, 0)
+		"before you save it, submit it as an issue or throw it away. Nothing is sent by itself.", x, 248, w, 52, 0)
 	start := okCancel(wnd, "&Start", 274, 314)
 	start.On().BnClicked(func() {
 		if i := box.SelectedIndex(); i >= 0 {
@@ -155,11 +160,12 @@ func (a *App) review(r *incident.Recording) {
 	wnd := newModal(a.owner(), ui.OptsModal().Title("Look through the recording").Size(ui.Dpi(640, 430)), 0)
 	const x, w = 14, 612
 	label(wnd, "Remove the steps that you do not want to share. What you did in a step can still be seen in the pictures of "+
-		"later steps: a double click shows them. The package is for who solves the problem, so do not attach it to a public issue.", x, 12, w, 40, 0)
+		"later steps: a double click shows them. An issue on GitHub is public, with the zip in it.", x, 12, w, 40, 0)
 	list := ui.NewListView(wnd, ui.OptsListView().Position(ui.Dpi(x, 58)).Size(ui.Dpi(w, 314)).
 		CtrlStyle(co.LVS_REPORT|co.LVS_SHOWSELALWAYS|co.LVS_NOSORTHEADER).
 		CtrlExStyle(co.LVS_EX_FULLROWSELECT))
 	remove := ui.NewButton(wnd, ui.OptsButton().Text("&Remove step").Position(ui.Dpi(x, 388)).Width(ui.DpiX(110)))
+	submit := ui.NewButton(wnd, ui.OptsButton().Text("Submit as &issue...").Position(ui.Dpi(278, 388)).Width(ui.DpiX(140)))
 	save := ui.NewButton(wnd, ui.OptsButton().Text("&Save...").Position(ui.Dpi(426, 388)).Width(ui.DpiX(96)).CtrlStyle(co.BS_DEFPUSHBUTTON))
 	discard := ui.NewButton(wnd, ui.OptsButton().Text("&Discard").Position(ui.Dpi(530, 388)).Width(ui.DpiX(96)))
 	saved := false
@@ -213,6 +219,12 @@ func (a *App) review(r *incident.Recording) {
 		saved = true
 		closeModal(wnd)
 	})
+	submit.On().BnClicked(func() {
+		if a.submitRecording(wnd.Hwnd(), r) {
+			saved = true
+			closeModal(wnd)
+		}
+	})
 	discard.On().BnClicked(func() { closeModal(wnd) })
 	wnd.On().WmClose(func() {
 		if saved || a.msgBox("Throw the recording away? It is not saved.", co.MB_OKCANCEL|co.MB_ICONQUESTION) == co.ID_OK {
@@ -220,6 +232,62 @@ func (a *App) review(r *incident.Recording) {
 		}
 	})
 	a.showModal(wnd)
+}
+
+// submitRecording puts the zip in the Downloads folder and opens the page of
+// GitHub for a new issue, where the user adds it and submits. Nothing is sent
+// before that.
+func (a *App) submitRecording(owner win.HWND, r *incident.Recording) bool {
+	pictures, typed := r.Contents()
+	warning := fmt.Sprintf("Privacy warning: the recording becomes public.\n\n"+
+		"Everybody on the internet can download it, without signing in, and copies stay around when you delete it. It has:\n\n"+
+		"- pictures of the windows of %s: %d\n"+
+		"- texts that you typed: %d\n"+
+		"- names of files and folders, which often have your user name\n"+
+		"- your version of Windows and the times at which you did things\n\n"+
+		"Look at the pictures first: they show documents, names and whatever else was open in %s. "+
+		"If anything in them is private, press Cancel and remove the steps, or save the recording and send it to the makers in another way.\n\n"+
+		"Press OK to open a new issue in your browser. Drag the zip file, which is shown in its folder, into the text. "+
+		"GitHub gets the file as soon as you drop it, also when you do not create the issue.",
+		r.Meta.App, pictures, typed, r.Meta.App)
+	if a.msgBox(warning, co.MB_OKCANCEL|co.MB_ICONEXCLAMATION|co.MB_DEFBUTTON2) != co.ID_OK {
+		return false
+	}
+	dir, err := windows.KnownFolderPath(windows.FOLDERID_Downloads, 0)
+	if err != nil {
+		a.msgBox("Could not find the Downloads folder.\n\n"+err.Error(), co.MB_ICONEXCLAMATION)
+		return false
+	}
+	path := filepath.Join(dir, r.Meta.App+" recording "+r.Meta.Started.Format("2006-01-02 150405")+".zip")
+	restore := waitCursor()
+	err = r.Attachment(path)
+	restore()
+	if errors.Is(err, incident.ErrTooLarge) {
+		a.msgBox("The recording is larger than the 25 MB that GitHub takes. Remove steps, or save it and send it in another way.", co.MB_ICONEXCLAMATION)
+		return false
+	}
+	if err != nil {
+		a.msgBox("Could not save the recording.\n\n"+err.Error(), co.MB_ICONEXCLAMATION)
+		return false
+	}
+	title, _, _ := strings.Cut(strings.TrimSpace(r.Meta.Complaint), "\n")
+	if title == "" {
+		title = "Problem with " + r.Meta.App
+	}
+	d := issue.Draft{Owner: apps.Owner, Repo: r.Meta.App, Kind: issue.Bug, Title: clip(title, 90),
+		Description: r.Meta.Complaint, AppVersion: r.Meta.App + " " + r.Version(), Windows: r.Meta.Windows}
+	shellOpen(owner, d.FormURL())
+	showInFolder(path)
+	return true
+}
+
+// showInFolder opens the folder of a file with the file selected.
+func showInFolder(path string) {
+	cmd := exec.Command("explorer.exe")
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe /select,"` + path + `"`}
+	if cmd.Start() == nil {
+		cmd.Process.Release()
+	}
 }
 
 // endModal closes a dialog that answers WM_CLOSE itself.

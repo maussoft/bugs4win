@@ -31,9 +31,10 @@ orange dot and the menu shows how many replies are new.
 
 ## Why reports are text only
 
-No logs or screenshots, for your safety: only what you see in the preview is
-sent. bugs4win does not attach screenshots, files or logs, and that is on
-purpose.
+A report has no logs or screenshots, for your safety: only what you see in the
+preview is sent. bugs4win does not add screenshots, files or logs to it, and
+that is on purpose. The one exception is a recording that you make yourself and
+choose to submit, see "Recording a problem".
 Issues are public, and a picture shows far more than the problem: the other
 windows on the screen, file and folder names, e-mail subjects, names of
 people and customers, the clock and the taskbar. It is easy to miss such a
@@ -152,8 +153,17 @@ signed by Maussoft, except in a development build. A program that runs as
 administrator cannot be recorded.
 
 After the recording you see its steps. You can remove steps, save the recording
-as a zip file or discard it. Nothing is sent. The file can have private things
-in it, so do not attach it to a public issue.
+as a zip file, submit it as an issue or discard it. "Submit as issue..." puts
+the zip in your Downloads folder and opens a new issue on GitHub in your
+browser, with your message filled in. You drag the zip into the text and create
+the issue: GitHub lets only the browser attach files. Nothing is sent before
+that. GitHub takes at most 25 MB.
+
+Mind your privacy: an issue is public. Everybody can download the recording,
+with the pictures, the text you typed and the names of your files, and copies
+can stay around when you delete it. bugs4win warns you and tells what is in the
+recording before it opens the browser. Look at the pictures first, and save the
+recording instead when something in it is private.
 
 The zip is made for an AI, or a person, to find the cause with little reading.
 `summary.md` has what you said and what stands out, `timeline.md` has a line

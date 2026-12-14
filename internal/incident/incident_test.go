@@ -3,10 +3,13 @@ package incident
 import (
 	"archive/zip"
 	"bufio"
+	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -121,8 +124,14 @@ func TestRepeatsAreOneLine(t *testing.T) {
 func TestDropAndZip(t *testing.T) {
 	r := record(t, line(0, "INFO", "recording", ""), picture(5, "fine"),
 		line(1000, "INFO", "typed", `"text":"my secret"`), picture(1400, "secret picture"), line(3000, "INFO", "key", `"key":"F3"`))
+	if p, n := r.Contents(); p != 2 || n != 1 {
+		t.Errorf("%d pictures, %d texts", p, n)
+	}
 	if err := r.Drop("S01"); err != nil {
 		t.Fatal(err)
+	}
+	if p, n := r.Contents(); p != 1 || n != 0 {
+		t.Errorf("after: %d pictures, %d texts", p, n)
 	}
 	path := filepath.Join(t.TempDir(), "out.zip")
 	if err := r.Zip(path); err != nil {
@@ -176,5 +185,36 @@ func TestFatal(t *testing.T) {
 	s := r.summary()
 	if !strings.Contains(s, "fatal error: panic: index out of range, in internal/ui.load.func1 (internal/ui/files.go:153)") || !strings.Contains(s, "bytes=300000000") {
 		t.Errorf("summary:\n%s", s)
+	}
+}
+
+func TestAttachment(t *testing.T) {
+	noise := make([]byte, 100_000)
+	rand.Read(noise)
+	r := record(t, line(0, "INFO", "recording", `"version":"0.1.15"`), picture(5, "fine"),
+		line(9, "INFO", "trace", `"data":"`+base64.StdEncoding.EncodeToString(noise)+`"`))
+	if v := r.Version(); v != "0.1.15" {
+		t.Errorf("version %q", v)
+	}
+	path := filepath.Join(t.TempDir(), "out.zip")
+	has := func(name string) bool {
+		z, err := zip.OpenReader(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer z.Close()
+		return slices.ContainsFunc(z.File, func(f *zip.File) bool { return strings.HasPrefix(f.Name, name) })
+	}
+	if err := r.Attachment(path); err != nil || !has("raw/trace-") {
+		t.Errorf("it fits, but has no trace: %v", err)
+	}
+	if err := r.attachment(path, 50_000); err != nil || has("raw/trace-") || !has("raw/picture-") || !has("summary.md") {
+		t.Errorf("without the trace: %v", err)
+	}
+	if err := r.attachment(path, 100); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("too large: %v", err)
+	}
+	if _, err := os.Stat(path); err == nil {
+		t.Error("the file is still there")
 	}
 }
