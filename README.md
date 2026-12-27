@@ -10,6 +10,8 @@ bug in the notification area turns red and a notification offers to report
 the crash. When someone replies to one of your reports, the bug gets an
 orange dot and the menu shows how many replies are new.
 
+![The report dialog, with a preview of what is posted](screenshot.png)
+
 ## Nothing is sent without your approval
 
 - A report contains what you type. Details such as the version of the
@@ -109,7 +111,11 @@ The command line does the same thing:
 bugs4win [--autostart]
 bugs4win --report <program> [--version <version>]
 bugs4win --crashes
+bugs4win --demo
 ```
+
+`--demo` is for screenshots: it opens a report that is made up. Nothing is
+sent, read or saved, so it can run next to the real one.
 
 If bugs4win is already running, a second start passes its arguments on to
 the running copy. A start without arguments opens the report dialog.
@@ -177,3 +183,6 @@ and `raw` has everything.
 `./run.sh` builds the exe and runs it under Wine. Set `BUGS4WIN_CLIENT_ID`
 to try another GitHub App. `./release.sh` builds, signs and publishes a release, in
 the same way as the other programs of the series.
+
+`./screenshot.sh` makes the picture in this readme, with `--demo`
+in Wine and the title bar of Windows 11 drawn around it.

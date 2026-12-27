@@ -30,6 +30,10 @@ import (
 
 // recordProblem goes through all of it.
 func (a *App) recordProblem(name string) {
+	if a.demo {
+		a.demoRefuses()
+		return
+	}
 	app, complaint, ok := a.askRecording(name)
 	if !ok {
 		return

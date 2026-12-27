@@ -37,7 +37,7 @@ const appName = "bugs4win"
 // version is set at build time by release.sh (-ldflags -X main.version=...).
 var version = "dev"
 
-const usage = "Usage: bugs4win [--autostart]\n            bugs4win --report <program> [--version <version>]\n            bugs4win --record <program>\n            bugs4win --crashes"
+const usage = "Usage: bugs4win [--autostart]\n            bugs4win --report <program> [--version <version>]\n            bugs4win --record <program>\n            bugs4win --crashes\n            bugs4win --demo"
 
 func main() {
 	opts, err := parseArgs(os.Args[1:])
@@ -85,6 +85,8 @@ func parseArgs(args []string) (ui.Options, string) {
 			opts.Autostart = true
 		case "crashes":
 			opts.Crashes = true
+		case "demo":
+			opts.Demo = true
 		case "report":
 			v, ok := value()
 			if !ok {

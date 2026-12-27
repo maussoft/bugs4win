@@ -19,6 +19,10 @@ import (
 
 // signIn signs the user in. It reports whether that worked.
 func (a *App) signIn() bool {
+	if a.demo {
+		a.demoRefuses()
+		return false
+	}
 	restore := waitCursor()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	dev, err := github.StartDevice(ctx)

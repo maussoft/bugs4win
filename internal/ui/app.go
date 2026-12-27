@@ -90,6 +90,7 @@ type App struct {
 	version  string
 	cfg      *config.Settings
 	cfgDir   string
+	demo     bool // a made-up report that is not sent, and nothing is saved
 	crashDir string
 	session  *token.Session
 
@@ -131,12 +132,19 @@ type Options struct {
 	Record string `json:"record,omitempty"`
 	// Crashes looks for saved crashes at once; report.SaveCrash uses it.
 	Crashes bool `json:"crashes,omitempty"`
+	// Demo opens a report that is made up, for screenshots. Nothing is sent,
+	// read or saved.
+	Demo bool `json:"-"`
 }
 
 // Run starts bugs4win and shows the tray icon. It returns the exit code
 // when the user quits.
 func Run(version string, opts Options) int {
 	a := &App{version: version, seen: map[string]bool{}}
+	if opts.Demo {
+		a.demoState()
+		return a.run(false, opts)
+	}
 	a.cfgDir, _ = config.Dir()
 	var first bool
 	a.cfg, first = config.Load(a.cfgDir)
@@ -154,9 +162,17 @@ func Run(version string, opts Options) int {
 	a.crashDir, _ = report.Dir()
 	a.session = token.NewSession(a.cfgDir)
 	a.replies = replies.Load(a.cfgDir)
+	return a.run(first, opts)
+}
 
+// run makes the window and handles its messages until the user quits.
+func (a *App) run(first bool, opts Options) int {
+	title := appName
+	if a.demo {
+		title += " demo" // forward must not find it
+	}
 	a.wnd = ui.NewMain(ui.OptsMain().
-		Title(appName).
+		Title(title).
 		ClassName(appName).
 		ClassIconId(iconApp).
 		Style(co.WS_POPUP).
@@ -317,6 +333,10 @@ func (a *App) events(first bool, opts Options) {
 // a second start, which without arguments opens the report dialog.
 func (a *App) handle(opts Options, again bool) {
 	switch {
+	case a.demo:
+		if a.draft != nil {
+			a.openReport(a.draft.req)
+		}
 	case opts.Crashes:
 		if a.scanCrashes() {
 			a.refresh()
@@ -354,6 +374,9 @@ func (a *App) openReport(r request) {
 // scanCrashes reads the saved crashes and announces new ones. It reports
 // whether the list changed.
 func (a *App) scanCrashes() bool {
+	if a.demo {
+		return false
+	}
 	list, _ := report.List(a.crashDir)
 	changed := len(list) != len(a.crashes)
 	var fresh []report.Crash
@@ -396,6 +419,9 @@ func (a *App) balloonClicked() {
 }
 
 func (a *App) saveSettings() {
+	if a.demo {
+		return
+	}
 	if err := a.cfg.Save(a.cfgDir); err != nil {
 		a.msgBox("Could not save the settings.\n\n"+err.Error(), co.MB_ICONEXCLAMATION)
 	}
@@ -451,7 +477,7 @@ func (a *App) showMenu() {
 	if len(crashes) > maxItems {
 		crashes = crashes[len(crashes)-maxItems:]
 	}
-	present := apps.Present(apps.Detect())
+	present := apps.Present(a.detect())
 	if len(present) > maxItems {
 		present = present[:maxItems]
 	}

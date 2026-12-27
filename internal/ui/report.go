@@ -72,7 +72,7 @@ func crlf(s string) string {
 }
 
 func (a *App) showReport(req request) {
-	list := apps.Detect()
+	list := a.detect()
 	if req.crash != nil {
 		if _, ok := apps.Find(list, req.crash.App); !ok {
 			list = apps.Merge(append(list, apps.App{Name: req.crash.App}))
@@ -299,6 +299,10 @@ func (a *App) showReport(req request) {
 // post2GitHub signs in when needed and creates the issue. It reports
 // whether that worked; it has told the user why not.
 func (a *App) post2GitHub(d issue.Draft) (github.Created, bool) {
+	if a.demo {
+		a.demoRefuses()
+		return github.Created{}, false
+	}
 	for attempt := 0; attempt < 2; attempt++ {
 		if !a.session.SignedIn() && !a.signIn() {
 			return github.Created{}, false

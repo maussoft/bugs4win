@@ -16,6 +16,7 @@
 # Arguments are passed on, for example:
 #
 #   ./run.sh --report note4win --version 0.1.12
+#   ./run.sh --demo     # a made up report, for screenshots
 #
 # Set BUGS4WIN_CLIENT_ID to try another GitHub App than the one in
 # internal/github/github.go.
